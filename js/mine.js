@@ -2,6 +2,7 @@
 // yet, and how close they came. No page code, like insights.js.
 import { mainShow } from './almanac.js';
 import { dateText } from './model.js';
+import { plain, initials, stateOf } from './find.js';
 
 // A show is kept, and named in a link, by its date: 20120902. A day's other shows (an early show, a radio session)
 // add their own number from the Almanac: 20020731.abc123.
@@ -94,17 +95,11 @@ export function mineStats(M, shows) {
 // ---------------------------------------------------------------------------------------------------------------
 // Finding a show by whatever someone remembers of it: "gorge 2012", "maryland july", "spac", "9/2/2012".
 
-const STATES = 'AL Alabama,AK Alaska,AZ Arizona,AR Arkansas,CA California,CO Colorado,CT Connecticut,DE Delaware,DC District of Columbia,FL Florida,GA Georgia,HI Hawaii,ID Idaho,IL Illinois,IN Indiana,IA Iowa,KS Kansas,KY Kentucky,LA Louisiana,ME Maine,MD Maryland,MA Massachusetts,MI Michigan,MN Minnesota,MS Mississippi,MO Missouri,MT Montana,NE Nebraska,NV Nevada,NH New Hampshire,NJ New Jersey,NM New Mexico,NY New York,NC North Carolina,ND North Dakota,OH Ohio,OK Oklahoma,OR Oregon,PA Pennsylvania,RI Rhode Island,SC South Carolina,SD South Dakota,TN Tennessee,TX Texas,UT Utah,VT Vermont,VA Virginia,WA Washington,WV West Virginia,WI Wisconsin,WY Wyoming';
-const STATE = new Map(STATES.split(',').map(s => [s.slice(0, 2), s.slice(3)]));
-const plain = text => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f’'.]/g, '').replace(/[^a-z0-9#]+/g, ' ').trim();
-// "Saratoga Performing Arts Center (Saratoga Spa State Park)" → "spac"
-const initials = name => plain(name.replace(/\(.*?\)/g, '')).split(' ').map(w => w[0]).join('');
-
 function words(show) {
   // Every name the venue has gone by on a release, as well as the Almanac's, so an old or a new name finds it.
   const names = [...new Set([show.place, ...show.venue.shows.map(s => s.night?.place)].filter(Boolean))];
   const [y, m, d] = show.date.split('-');
-  return ` ${[...names, ...names.map(initials).filter(s => s.length > 2), show.town, STATE.get(show.town.slice(-2)) || '',
+  return ` ${[...names, ...names.map(initials).filter(s => s.length > 2), show.town, stateOf(show.town),
     dateText(show.date, 'long'), dateText(show.date), `${m} ${d} ${y}`, `${+m} ${+d} ${y.slice(2)}`].map(plain).join(' ')} `;
 }
 

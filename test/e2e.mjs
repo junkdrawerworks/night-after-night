@@ -642,6 +642,54 @@ assert.match(await page.textContent('#toast'), /wouldn’t let the page keep it/
 assert.match(await page.textContent('#mine-numbers .headline'), /^2 shows /);
 await page.evaluate(() => { Storage.prototype.setItem = window.keepItem; localStorage.removeItem('night-after-night.mine'); });
 
+// Places: from Nights, by place. Every state is on the map, and the ones the band hasn't played say so.
+await page.goto(`${base}#/nights`);
+await page.tap('.subnav a[href="#/places"]');
+await page.waitForSelector('.us-map a');
+assert.equal((await page.$$('.us-map a')).length, 51, 'the states and DC');
+assert.equal(await page.getAttribute('.us-map a[href="#/places/HI"]', 'aria-label'), 'Hawaii: never');
+assert.equal(await sideways(), false, 'Places scrolls sideways on a phone');
+const tiles = await page.$$eval('.us-map a', as => as.map(a => { const r = a.getBoundingClientRect(); return `${Math.round(r.x)},${Math.round(r.y)}`; }));
+assert.equal(new Set(tiles).size, 51, 'no two states in one spot');
+await page.tap('.us-map a[href="#/places/WA"]');
+await page.waitForFunction(() => /Washington/.test(document.querySelector('.page-head h2')?.textContent));
+assert.ok((await page.$$('.place-list li')).length > 3);
+await page.goBack();
+await page.waitForSelector('.us-map a');
+await page.tap('.us-map a[href="#/places/HI"]');
+await page.waitForFunction(() => /has never played Hawaii/.test(document.querySelector('.headline')?.textContent));
+// Find a place by a name it's had since, and open it.
+await page.goto(`${base}#/places`);
+await page.fill('#pq', 'xfinity hartford');
+assert.deepEqual(await page.$$eval('.place-list .v', vs => vs.map(v => v.firstChild.textContent)), ['The Meadows Music Theatre']);
+await page.fill('#pq', '');
+await page.tap('.place-list a >> text=The Gorge Amphitheatre');
+await page.waitForSelector('.place .strip');
+assert.match(await page.textContent('.place .headline'), /^\d+ shows from 1996 to \d{4}\. Every year the band has toured since 1996\.$/);
+assert.equal(await sideways(), false, 'a place scrolls sideways on a phone');
+const visits = +(await page.textContent('.place .headline')).match(/^\d+/)[0];
+assert.ok((await page.$$('#visits li')).length < visits);
+await page.tap('#more-visits');
+assert.equal((await page.$$('#visits li')).length, visits, 'every show there');
+// A show's page leads to its place, which knows which of the shows there were theirs.
+await page.evaluate(() => localStorage.setItem('night-after-night.mine', '["20120902","20180901"]'));
+await page.goto(`${base}#/night/2012-09-02`);
+await page.tap('.night-head a[href="#/place/the-gorge-amphitheatre-george-wa"]');
+await page.waitForSelector('.place .been');
+assert.match(await page.textContent('.place .been'), /You were here twice: Sep 2, 2012 and Sep 1, 2018/);
+await page.tap('#more-visits');
+assert.equal((await page.$$('#visits .was-there')).length, 2);
+await page.evaluate(() => localStorage.removeItem('night-after-night.mine'));
+// Build a show from it.
+await page.tap('#from-place');
+await page.waitForSelector('.set .item');
+assert.ok((await at()).every(t => /Gorge/.test(t)), 'a show from the Gorge alone');
+await page.tap('#where [data-v=""]');
+for (const lost of ['place/nowhere', 'places/Atlantis', 'places/%E0%A4%A']) {
+  await page.goto(`${base}#/${lost}`);
+  await page.waitForSelector('.empty-note');
+}
+
 // The newest shows, from the band's site, say so and link there.
 await page.goto(`${base}#/night/2026-11-13`);
 await page.waitForSelector('.setlist li');

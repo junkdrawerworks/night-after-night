@@ -21,6 +21,13 @@ export function songsNav(current) {
     `<a href="${href}"${k === current ? ' aria-current="page"' : ''}>${text}</a>`).join('')}</nav>`;
 }
 
+// The nights by date or by place, above each of those pages.
+export function nightsNav(current) {
+  const items = [['nights', '#/nights', 'By year'], ['places', '#/places', 'By place']];
+  return `<nav class="subnav" aria-label="Ways into the nights">${items.map(([k, href, text]) =>
+    `<a href="${href}"${k === current ? ' aria-current="page"' : ''}>${text}</a>`).join('')}</nav>`;
+}
+
 // A night in a list: the date, the venue and town, which release, how many songs.
 export const nightRow = n => `<li><a href="#/night/${n.date}">
   <span class="dd">${dateText(n.date, 'year')}</span>

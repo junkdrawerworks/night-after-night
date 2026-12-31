@@ -112,6 +112,23 @@ async function save(page, path, clip) {
   await page.context().close();
 }
 
+{
+  const page = await open({ width: 390, height: 844 }, 2, '#/places');
+  const top = await page.$eval('.page-head', el => el.getBoundingClientRect().top + scrollY - 70);
+  await page.evaluate(y => scrollTo(0, y), top);
+  await page.waitForTimeout(200);
+  await save(page, 'docs/phone-places.png');
+  await page.context().close();
+}
+{
+  const page = await open({ width: 390, height: 844 }, 2, '#/place/alpine-valley-music-theatre-east-troy-wi');
+  const top = await page.$eval('.night-head', el => el.getBoundingClientRect().top + scrollY - 70);
+  await page.evaluate(y => scrollTo(0, y), top);
+  await page.waitForTimeout(200);
+  await save(page, 'docs/phone-place.png');
+  await page.context().close();
+}
+
 // Link preview, 1200 x 630: the name and one line on the left, a setlist the app wrote on the right.
 {
   const app = await open({ width: 1100, height: 1400 }, 2, '#/', 'light');

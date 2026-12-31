@@ -6,11 +6,13 @@ import { attachShows, withSince, mainShow, rotation } from './almanac.js';
 import { buildShow, encode, decode, encoreSize, pool, PICKS, JAMS } from './builder.js';
 import { lifeline, sparkline, endYear, playedChart } from './chart.js';
 import { bandOn } from './lineup.js';
-import { esc, plural, venueLine, songLink, nightLink, songsNav, nightRow, atPlace, placeText, showLink, showRow, showPlace, OUTSIDE } from './ui.js';
+import { esc, plural, venueLine, songLink, nightLink, songsNav, nightRow, atPlace, placeText, showLink, showRow, showPlace, nightsNav, OUTSIDE } from './ui.js';
 import { renderBefore, renderFlow, renderYear, yearsChart, beforeFact, flowOf } from './insight-pages.js';
 import { allYears } from './insights.js';
 import { showsOf, keyOf, decodeShows } from './mine.js';
 import { renderMine, redrawMine, thereLine, heardFact } from './mine-page.js';
+import { places } from './places.js';
+import { renderPlaces, renderPlace, placeOf } from './place-pages.js';
 
 const M = attachShows(build(DATA), withSince(SHOWS, SINCE));
 const chartEnd = endYear(M.years); // every chart runs to the same year
@@ -858,6 +860,7 @@ function renderNights() {
   const years = allYears(M);
   if (newestFirst) years.reverse();
   view.innerHTML = `<section class="nights-page">
+    ${nightsNav('nights')}
     <figure class="years-chart">
       <figcaption><h2 class="section-title">The years</h2><p class="muted small">How many shows the band played each year (the dark part has an official release), and how long a whole night released from it ran. Tap a year for every show.</p></figcaption>
       <div id="years-box"></div>
@@ -942,12 +945,13 @@ function renderNight(date) {
   };
   const here = gig ? gig.venue.shows.filter(x => x !== gig && x.band && x.date !== date) : [];
   const others = n?.venue ? n.venue.nights.filter(x => x !== n && x.songCount >= 1) : [];
+  const spot = gig && placeOf(M, gig);
   view.innerHTML = `<article class="night">
     <a class="back" href="#/nights">← Nights</a>
     <header class="night-head">
       <p class="kicker">${esc(dateText(date, 'long').replace(/\d{4}$/, ''))}<a href="#/year/${year}">${year}</a></p>
       <h2>${esc(n ? n.place : gig.place || 'Venue unknown')}</h2>
-      <p class="where">${[esc((n ? n.town : gig.town) || 'Town not listed'), n && esc(n.release.label), songs, n?.whole && n.timed && n.total && clock(n.total)].filter(Boolean).join(' · ')}</p>
+      <p class="where">${[esc((n ? n.town : gig.town) || 'Town not listed'), n && esc(n.release.label), songs, n?.whole && n.timed && n.total && clock(n.total), spot?.shows.length > 1 && `<a href="#/place/${spot.slug}">${plural(spot.shows.length, 'show')} here</a>`].filter(Boolean).join(' · ')}</p>
       ${outside ? `<p class="band">Not counted with the band’s shows here: the DMB Almanac files it outside the band’s tours, with ${OUTSIDE}.</p>`
         : `<p class="band">On stage: ${esc(band.slice(0, -1).join(', '))} and ${esc(band.at(-1))}.</p>`}
       ${gig ? thereLine(M, gig, mine) : ''}
@@ -968,15 +972,18 @@ function renderNight(date) {
       ${thereLine(M, x, mine)}
       ${x.items.length ? almanacSetlist(x, x.night) : '<p class="muted small">No setlist.</p>'}</section>`).join('')}
     ${others.length ? `<section style="margin-top:28px"><h3 class="section-title">Other released nights here</h3><p>${others.map(x => nightLink(x, dateText(x.date))).join(' · ')}</p></section>` : ''}
-    ${here.length ? `<section style="margin-top:28px"><h3 class="section-title">The band here (${plural(here.length + (gig.band ? 1 : 0), 'show')})</h3><p class="here-dates">${here.map(x => showLink(x)).join(' · ')}</p></section>` : ''}
+    ${here.length ? `<section style="margin-top:28px"><h3 class="section-title">The band here (${plural(here.length + (gig.band ? 1 : 0), 'show')})</h3><p class="here-dates">${here.map(x => showLink(x)).join(' · ')}</p>${spot ? `<p><a href="#/place/${spot.slug}">More about this place</a></p>` : ''}</section>` : ''}
   </article>`;
-  document.getElementById('from-here')?.addEventListener('click', () => {
-    opts.venues = [venueKey(n.venue)];
-    opts.when = ['any'];
-    store.set('options', opts);
-    show = null;
-    location.hash = '#/';
-  });
+  document.getElementById('from-here')?.addEventListener('click', () => buildFrom(n.venue));
+}
+
+// Off to Build a show, with a new one from just this venue.
+function buildFrom(venue) {
+  opts.venues = [venueKey(venue)];
+  opts.when = ['any'];
+  store.set('options', opts);
+  show = null;
+  location.hash = '#/';
 }
 
 // A setlist from the DMB Almanac: every song in order, with the ones that ran straight into the next, a few notes of
@@ -1000,7 +1007,7 @@ function almanacSetlist(sh, night) {
 
 function route() {
   const [page, a, b] = location.hash.replace(/^#\/?/, '').split('/');
-  const tab = ['song', 'songs', 'before', 'flow'].includes(page) ? 'songs' : ['night', 'nights', 'year'].includes(page) ? 'nights' : page === 'mine' ? 'mine' : 'build';
+  const tab = ['song', 'songs', 'before', 'flow'].includes(page) ? 'songs' : ['night', 'nights', 'year', 'place', 'places'].includes(page) ? 'nights' : page === 'mine' ? 'mine' : 'build';
   document.querySelectorAll('.tabs a').forEach(t => {
     if (t.dataset.tab === tab) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
   });
@@ -1026,10 +1033,12 @@ function route() {
   else if (page === 'flow') renderFlow(view, M, a);
   else if (page === 'year') renderYear(view, M, a);
   else if (page === 'mine') openMine(a);
+  else if (page === 'places') renderPlaces(view, M, a);
+  else if (page === 'place') renderPlace(view, M, a, { mine: myShows(), build: buildFrom, ticks: markMine });
   else renderBuilder();
   const titles = {
     song: M.bySlug.get(a)?.name, night: (M.byDate.get(a) || M.showsByDate.get(a)) && dateText(a), year: allYears(M).includes(+a) && a,
-    before: 'Before the album', flow: 'What leads where', mine: 'My shows',
+    before: 'Before the album', flow: 'What leads where', mine: 'My shows', places: 'Places', place: places(M).bySlug.get(a)?.name,
   };
   markMine();
   document.title = titles[page] ? `${titles[page]} · Night After Night` : 'Night After Night';
