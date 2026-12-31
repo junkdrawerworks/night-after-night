@@ -548,6 +548,106 @@ if (sharedOnly) {
   assert.ok(eras.every(t => !/0:00/.test(t)), `${sharedOnly}: no 0:00 lengths (${eras.join(' | ')})`);
 }
 
+// My shows. Nothing's marked to begin with; find a show by its venue's name and year, mark it, and it's counted.
+await page.goto(`${base}#/songs`);
+await page.waitForSelector('#songs a');
+await page.tap('.tabs [data-tab="mine"]');
+await page.waitForSelector('#mq');
+assert.equal((await page.textContent('#mine-numbers')).trim(), '', 'no numbers before any shows');
+assert.equal(await sideways(), false, 'My shows scrolls sideways on a phone');
+assert.equal(await page.$eval('.tabs', t => t.scrollWidth <= t.clientWidth), true, 'the four tabs fit on a phone');
+const mark = async (typed, day) => {
+  await page.fill('#mq', typed);
+  await page.tap(`#found [data-there="${day}"]`);
+  assert.equal(await page.getAttribute(`#found [data-there="${day}"]`, 'aria-pressed'), 'true');
+};
+await mark('gorge 2012', '20120902');
+assert.match(await page.textContent('#mine-numbers .headline'), /^1 show at 1 place in 2012, and \d+ different songs\.$/);
+await mark('worcester 1998', '19981208');
+await mark('gorge 2018', '20180901');
+const mineSongs = await page.evaluate(() => {
+  const { M } = window.nightAfterNight, days = ['1998-12-08', '2012-09-02', '2018-09-01'];
+  return new Set(M.setShows.filter(s => days.includes(s.date)).flatMap(s => s.played)).size;
+});
+assert.ok((await page.textContent('#mine-numbers .headline')).startsWith(`3 shows at 2 places from 1998 to 2018, and ${mineSongs} different songs.`));
+assert.equal(await page.inputValue('#mq'), 'gorge 2018', 'the search is left as it was');
+assert.ok((await page.textContent('.chasing h4')).trim(), 'the most played song they’ve missed');
+assert.equal(await sideways(), false, 'My shows scrolls sideways with shows on it');
+// Taking one off keeps its row to put it back with, by keyboard too.
+assert.equal((await page.$$('.mine-shows li')).length, 3);
+await page.focus('.mine-shows [data-there="20120902"]');
+await page.keyboard.press('Enter');
+assert.match(await page.textContent('#mine-numbers .headline'), /^2 shows/);
+assert.equal((await page.$$('.mine-shows li')).length, 3, 'its row stays');
+assert.equal(await page.evaluate(() => document.activeElement?.dataset.there), '20120902', 'and the focus with it');
+await page.keyboard.press('Enter');
+assert.match(await page.textContent('#mine-numbers .headline'), /^3 shows/);
+assert.deepEqual((await stored('mine')).sort(), ['19981208', '20120902', '20180901']);
+// The show's own page says so, and the button there works too. The day's other show has a button of its own.
+await page.tap('.mine-shows a[href="#/night/1998-12-08"]');
+await page.waitForSelector('.there-line');
+assert.match(await page.textContent('.night-head .there-line'), /Your 1st of 3 shows/);
+assert.equal((await page.$$('.also-day .there-line')).length, 1);
+await page.tap('.night-head [data-there]');
+assert.equal(await page.getAttribute('.night-head [data-there]', 'aria-pressed'), 'false');
+assert.deepEqual((await stored('mine')).sort(), ['20120902', '20180901']);
+await page.tap('.night-head [data-there]');
+assert.equal(await page.getAttribute('.night-head [data-there]', 'aria-pressed'), 'true');
+// A tick on it in the Nights, and a line on the page of a song from it.
+await page.goto(`${base}#/nights`);
+await page.waitForSelector('.was-there');
+assert.ok(await page.$('.night-list a[href="#/night/1998-12-08"] .was-there'));
+await page.fill('#nq', 'gorge');
+assert.ok(await page.$('.night-list a[href="#/night/2018-09-01"] .was-there'), 'in the search as well');
+await page.fill('#nq', '');
+await page.goto(`${base}#/song/seek-up`);
+await page.waitForSelector('.facts .yours');
+assert.match(await page.textContent('.facts .yours'), /of your 3 shows: .*Dec 8, 1998/);
+// Their link, opened in another browser: the shows and what they add up to, then added with a tap.
+const elsewhere = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+const other = await elsewhere.newPage();
+other.on('pageerror', e => problems.push(e.message));
+await other.goto(`${base}#/mine/19981208%2C20120902,20180901`);
+await other.waitForSelector('#add-linked');
+assert.match(await other.textContent('.page-head h2'), /3 shows/);
+assert.match(await other.textContent('.mine-page .headline'), new RegExp(`${mineSongs} different songs`));
+await other.tap('#add-linked');
+await other.waitForSelector('#mine-numbers .headline');
+assert.match(await other.textContent('#mine-numbers .headline'), /^3 shows/);
+await other.reload();
+await other.waitForSelector('#mine-numbers .headline');
+assert.equal((await other.$$('.mine-shows li')).length, 3, 'still there after a reload');
+await other.goto(`${base}#/mine/nonsense`);
+await other.waitForSelector('#mq');
+await elsewhere.close();
+// Junk in storage is passed over, and a show this copy doesn't know is kept for one that does.
+for (const value of ['"str"', '{}', '[null,5,"nope","21000101","20180901"]']) {
+  await page.evaluate(v => localStorage.setItem('night-after-night.mine', v), value);
+  await page.goto(`${base}#/songs`);
+  await page.waitForSelector('#songs a');
+  await page.goto(`${base}#/mine`);
+  await page.waitForSelector('#mq');
+}
+assert.match(await page.textContent('#mine-numbers .headline'), /^1 show /);
+await mark('worcester 1998', '19981208');
+assert.deepEqual(await stored('mine'), ['nope', '21000101', '20180901', '19981208']);
+// When the browser won't keep it, it counts for now and says so.
+await page.evaluate(() => { localStorage.setItem('night-after-night.mine', '["20180901"]'); window.keepItem = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new DOMException('Not allowed', 'SecurityError'); }; });
+await page.evaluate(() => { location.hash = '#/songs'; });
+await page.waitForSelector('#songs a');
+await page.evaluate(() => { location.hash = '#/mine'; });
+await page.waitForSelector('#mq');
+await mark('gorge 2012', '20120902');
+assert.match(await page.textContent('#toast'), /wouldn’t let the page keep it/);
+assert.match(await page.textContent('#mine-numbers .headline'), /^2 shows /);
+await page.evaluate(() => { Storage.prototype.setItem = window.keepItem; localStorage.removeItem('night-after-night.mine'); });
+
+// The newest shows, from the band's site, say so and link there.
+await page.goto(`${base}#/night/2026-11-13`);
+await page.waitForSelector('.setlist li');
+assert.match(await page.textContent('.night'), /The setlist is from the band’s site/);
+assert.ok(await page.$('.night a[href="https://davematthewsband.com/setlists/"]'));
+
 // Works offline once it has been opened.
 await page.goto(base);
 await page.waitForFunction(() => navigator.serviceWorker?.controller, null, { timeout: 10000 }).catch(() => {});

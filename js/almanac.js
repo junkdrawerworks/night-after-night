@@ -33,6 +33,31 @@ export function sequence(items) {
   });
 }
 
+// The Almanac's shows with the ones the band has played since (js/since.js) added on, in the same form.
+export function withSince(S, since) {
+  const had = new Set(S.shows.filter(([, , , band]) => band).map(([date]) => date));
+  const fresh = since.shows.filter(([date]) => !had.has(date));
+  if (!fresh.length) return S;
+  const songs = [...S.songs], venues = [...S.venues];
+  const placeOf = (list, same, item) => { const i = list.findIndex(same); return i >= 0 ? i : list.push(item) - 1; };
+  const added = fresh.map(([date, name, town, setlist]) => {
+    const venue = placeOf(venues, ([n, t]) => n === name && t === town, [name, town]);
+    const code = setlist.map((text, i) => {
+      const segue = text.endsWith(' >'), song = segue ? text.slice(0, -2) : text;
+      return placeOf(songs, n => n === song, song).toString(36) + (i === setlist.length - 1 ? '' : segue ? '>' : ',');
+    }).join('');
+    return [date, venue, `since-${date}`, 1, code, since.url];
+  });
+  const shows = [...S.shows, ...added].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  return { ...S, songs, venues, shows, through: added.at(-1)[0] > S.through ? added.at(-1)[0] : S.through };
+}
+
+// The show a day's page is about: the one its release came from, or the band's show, or whatever Dave played.
+export function mainShow(M, date) {
+  const n = M.byDate.get(date), shows = M.showsByDate.get(date) || [];
+  return n ? n.show || null : shows.find(x => x.band) || shows[0] || null;
+}
+
 export function attachShows(M, S) {
   // Songs: js/data.js's where it has them, by name; the Almanac's own for the rest, with no released versions.
   const byName = new Map(M.songs.map(s => [s.name, s]));
@@ -52,11 +77,11 @@ export function attachShows(M, S) {
     return s;
   });
   const venues = S.venues.map(([name, town], id) => ({ id, name, town, shows: [] }));
-  const shows = S.shows.map(([date, v, id, band, code], i) => {
+  const shows = S.shows.map(([date, v, id, band, code, site], i) => {
     const items = readSetlist(code, songs, S.others);
     return {
       i, id, date, year: +date.slice(0, 4), venue: venues[v], place: venues[v].name, town: venues[v].town,
-      band: !!band, url: showUrl(id), items, played: [...new Set(items.filter(played).map(x => x.song))],
+      band: !!band, url: site || showUrl(id), fromSite: !!site, items, played: [...new Set(items.filter(played).map(x => x.song))],
       sequence: sequence(items), night: null,
     };
   });

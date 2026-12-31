@@ -1,15 +1,18 @@
 import DATA from './data.js';
 import SHOWS from './shows.js';
+import SINCE from './since.js';
 import { build, clock, duration, dateText, story } from './model.js';
-import { attachShows, rotation } from './almanac.js';
+import { attachShows, withSince, mainShow, rotation } from './almanac.js';
 import { buildShow, encode, decode, encoreSize, pool, PICKS, JAMS } from './builder.js';
 import { lifeline, sparkline, endYear, playedChart } from './chart.js';
 import { bandOn } from './lineup.js';
 import { esc, plural, venueLine, songLink, nightLink, songsNav, nightRow, atPlace, placeText, showLink, showRow, showPlace, OUTSIDE } from './ui.js';
 import { renderBefore, renderFlow, renderYear, yearsChart, beforeFact, flowOf } from './insight-pages.js';
 import { allYears } from './insights.js';
+import { showsOf, keyOf, decodeShows } from './mine.js';
+import { renderMine, redrawMine, thereLine, heardFact } from './mine-page.js';
 
-const M = attachShows(build(DATA), SHOWS);
+const M = attachShows(build(DATA), withSince(SHOWS, SINCE));
 const chartEnd = endYear(M.years); // every chart runs to the same year
 const SITE = 'https://night-after-night.junkdrawer.works/';
 const view = document.getElementById('view');
@@ -29,7 +32,7 @@ const store = {
 const first = M.nights[0].date.slice(0, 4), last = M.nights.at(-1).date.slice(0, 4);
 document.getElementById('span-years').textContent = `${first} to ${last}`;
 document.getElementById('count').textContent =
-  `${plural(M.versions.length, 'version')} of ${plural(M.songs.length, 'song')} from ${plural(M.nights.length, 'night')} on ${plural(new Set(M.nights.map(n => n.release)).size, 'official release')}, and the setlists of ${plural(M.setShows.length, 'show')} from the DMB Almanac.`;
+  `${plural(M.versions.length, 'version')} of ${plural(M.songs.length, 'song')} from ${plural(M.nights.length, 'night')} on ${plural(new Set(M.nights.map(n => n.release)).size, 'official release')}, and the setlists of ${plural(M.setShows.length, 'show')}, from the DMB Almanac${M.setShows.some(s => s.fromSite) ? ' and, for the newest, the band’s site' : ''}.`;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Little pieces used on every page
@@ -106,6 +109,66 @@ function closeSheet() { if (sheet.open) { if (typeof sheet.close === 'function')
 sheet.addEventListener('click', e => {
   if (e.target === sheet || e.target.closest('[data-close]')) closeSheet();
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// I was there
+
+// The shows marked, by their keys (see js/mine.js), as stored; ones this copy of the data doesn't have are kept but not
+// shown. Where the browser won't keep them they last until the page is closed.
+let unkept = null;
+function savedKeys() {
+  const kept = unkept || store.get('mine', []);
+  return Array.isArray(kept) ? kept.filter(k => typeof k === 'string') : [];
+}
+const myShows = () => showsOf(M, savedKeys());
+function saveKeys(keys) { // true if they were kept
+  const list = [...new Set(keys)], kept = store.set('mine', list);
+  unkept = kept ? null : list;
+  return kept;
+}
+const NOT_KEPT = 'Marked for now, but your browser wouldn’t let the page keep it.';
+
+// The button, wherever it is: on a show's page, in the search on My shows, or in the list there.
+document.addEventListener('click', e => {
+  const b = e.target.closest?.('[data-there]');
+  if (!b) return;
+  const key = b.dataset.there, on = b.getAttribute('aria-pressed') !== 'true';
+  const kept = saveKeys(on ? [...savedKeys(), key] : savedKeys().filter(k => k !== key));
+  const mine = myShows();
+  for (const x of document.querySelectorAll(`[data-there="${CSS.escape(key)}"]`)) x.setAttribute('aria-pressed', String(on));
+  if (!kept) toast(NOT_KEPT);
+  const line = b.closest('.there-line');
+  if (line) {
+    const show = showsOf(M, [key])[0];
+    line.outerHTML = thereLine(M, show, mine);
+    document.querySelector(`.there-line [data-there="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+  } else {
+    const inList = !!b.closest('.mine-shows');
+    if (redrawMine(view, M, mine) && inList) document.querySelector(`.mine-shows [data-there="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+  }
+});
+
+function openMine(code) {
+  const linked = code ? decodeShows(M, code) : [];
+  renderMine(view, M, {
+    mine: myShows(), linked: linked.length ? linked : null,
+    add(shows) {
+      const kept = saveKeys([...savedKeys(), ...shows.map(s => keyOf(M, s))]);
+      location.hash = '#/mine';
+      toast(kept ? `Added ${plural(shows.length, 'show')}.` : NOT_KEPT);
+    },
+    share(codes) { shareLink(`${SITE}#/mine/${codes}`, 'My Dave Matthews Band shows', 'Copied a link to your shows.'); },
+  });
+}
+
+// A tick on the shows they were at, in any list of shows.
+function markMine() {
+  const mine = new Set(myShows().map(s => s.date));
+  if (!mine.size) return;
+  for (const a of view.querySelectorAll('.night-list a[href^="#/night/"]')) {
+    if (mine.has(a.getAttribute('href').slice(8)) && !a.querySelector('.was-there')) a.querySelector('.v')?.insertAdjacentHTML('afterbegin', '<span class="was-there" role="img" aria-label="You were there: ">✓</span> ');
+  }
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Build a show
@@ -378,11 +441,15 @@ const shareUrl = () => `${SITE}#/show/${showMinutes}/${encode(show)}`;
 
 async function shareShow() {
   if (!show?.slots.length) return;
-  const url = shareUrl();
+  shareLink(shareUrl(), `A ${duration(show.total)} Dave Matthews Band show from the official recordings`, 'Copied a link to this show.');
+}
+
+// The phone's own share sheet where there is one; otherwise the link is copied.
+async function shareLink(url, text, done) {
   if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-    try { await navigator.share({ title: 'Night After Night', text: `A ${duration(show.total)} Dave Matthews Band show from the official recordings`, url }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    try { await navigator.share({ title: 'Night After Night', text, url }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
-  copy(url, 'Copied a link to this show.');
+  copy(url, done);
 }
 
 // The kept shows as stored. Each is { name, minutes, code, at }; anything else in the list is left where it is but
@@ -671,7 +738,7 @@ function eras(s) {
 }
 
 function facts(s) {
-  const out = [];
+  const out = [heardFact(s, myShows())].filter(Boolean);
   if (s.playCount) {
     const ends = [];
     if (s.showOpens) ends.push(`opened ${s.showOpens === 1 ? 'one' : s.showOpens.toLocaleString('en-US')}`);
@@ -829,6 +896,7 @@ function renderNights() {
         ${small.length ? `<p class="bits">Also: ${small.map(n => `${nightLink(n, dateText(n.date, 'year'))} (${n.tracks.filter(t => t.songs).flatMap(t => t.songs).map(s => esc(s.name)).join(', ')})`).join('; ')}.</p>` : ''}
       </section>`;
     }).join('') || `<p class="empty-note">No ${everyShow ? 'shows' : 'nights'} match.</p>`;
+    markMine();
   };
   drawYears();
   nq.addEventListener('input', draw);
@@ -852,9 +920,10 @@ function renderNight(date) {
   const shows = M.showsByDate.get(date) || [];
   if (!n && !shows.length) { view.innerHTML = '<p class="empty-note">No show from that night here. <a href="#/nights">All the nights</a></p>'; return; }
   // The show the release came from, or the band's show that day, or whatever Dave played that day.
-  const gig = n ? n.show : shows.find(x => x.band) || shows[0];
+  const gig = mainShow(M, date);
   const rest = shows.filter(x => x !== gig);
   const year = +date.slice(0, 4);
+  const mine = myShows();
   const outside = gig && !gig.band;
   const band = bandOn(date).map(p => p.name);
   const main = n ? n.tracks.filter(t => !t.extra) : [];
@@ -881,8 +950,9 @@ function renderNight(date) {
       <p class="where">${[esc((n ? n.town : gig.town) || 'Town not listed'), n && esc(n.release.label), songs, n?.whole && n.timed && n.total && clock(n.total)].filter(Boolean).join(' · ')}</p>
       ${outside ? `<p class="band">Not counted with the band’s shows here: the DMB Almanac files it outside the band’s tours, with ${OUTSIDE}.</p>`
         : `<p class="band">On stage: ${esc(band.slice(0, -1).join(', '))} and ${esc(band.at(-1))}.</p>`}
+      ${gig ? thereLine(M, gig, mine) : ''}
     </header>
-    ${fromAlmanac ? `<p class="muted small" style="margin:14px 0 0">${n ? `The whole night, from the DMB Almanac. The songs with a length were released on ${esc(n.release.label)}.` : gig.band ? 'Nothing from this night has been officially released. The setlist is from the DMB Almanac.' : 'The setlist is from the DMB Almanac.'}</p>${almanacSetlist(gig, n)}`
+    ${fromAlmanac ? `<p class="muted small" style="margin:14px 0 0">${n ? `The whole night, from the DMB Almanac. The songs with a length were released on ${esc(n.release.label)}.` : gig.band ? `Nothing from this night has been officially released. The setlist is from ${gig.fromSite ? 'the band’s site' : 'the DMB Almanac'}.` : 'The setlist is from the DMB Almanac.'}</p>${almanacSetlist(gig, n)}`
       : n ? `${!n.whole && n.songCount >= 5 ? '<p class="muted small" style="margin:14px 0 0">Not every song from this night was released, so this isn’t the whole setlist.</p>' : ''}
         ${n.songCount < 5 ? '<p class="muted small" style="margin:14px 0 0">Only part of this night has been released, on a compilation.</p>' : ''}
         <ol class="setlist">${main.map(row).join('')}</ol>`
@@ -890,11 +960,12 @@ function renderNight(date) {
     ${extra.length ? `<h3 class="section-title" style="margin-top:28px">Also released from this night</h3><ol class="setlist">${extra.map(row).join('')}</ol>` : ''}
     <div class="row" style="margin-top:24px">
       ${n?.venue && n.venue.nights.length > 1 ? `<button type="button" class="btn primary" id="from-here">Build a show from ${esc(n.venue.name)}</button>` : ''}
-      ${gig ? `<a class="btn" href="${gig.url}" target="_blank" rel="noopener">This show on the DMB Almanac</a>` : ''}
+      ${gig ? `<a class="btn" href="${gig.url}" target="_blank" rel="noopener">${gig.fromSite ? 'Setlists on the band’s site' : 'This show on the DMB Almanac'}</a>` : ''}
       ${n ? `<a class="btn" href="https://musicbrainz.org/release-group/${n.release.mb}" target="_blank" rel="noopener">The release on MusicBrainz</a>` : ''}
     </div>
     ${rest.map(x => `<section class="also-day" style="margin-top:30px"><h3 class="section-title">Also that day: ${esc(showPlace(x))}</h3>
       <p class="muted small" style="margin:0">${x.band ? 'Another show by the band.' : 'Filed outside the band’s tours.'} <a href="${x.url}" target="_blank" rel="noopener">On the DMB Almanac</a></p>
+      ${thereLine(M, x, mine)}
       ${x.items.length ? almanacSetlist(x, x.night) : '<p class="muted small">No setlist.</p>'}</section>`).join('')}
     ${others.length ? `<section style="margin-top:28px"><h3 class="section-title">Other released nights here</h3><p>${others.map(x => nightLink(x, dateText(x.date))).join(' · ')}</p></section>` : ''}
     ${here.length ? `<section style="margin-top:28px"><h3 class="section-title">The band here (${plural(here.length + (gig.band ? 1 : 0), 'show')})</h3><p class="here-dates">${here.map(x => showLink(x)).join(' · ')}</p></section>` : ''}
@@ -929,7 +1000,7 @@ function almanacSetlist(sh, night) {
 
 function route() {
   const [page, a, b] = location.hash.replace(/^#\/?/, '').split('/');
-  const tab = ['song', 'songs', 'before', 'flow'].includes(page) ? 'songs' : ['night', 'nights', 'year'].includes(page) ? 'nights' : 'build';
+  const tab = ['song', 'songs', 'before', 'flow'].includes(page) ? 'songs' : ['night', 'nights', 'year'].includes(page) ? 'nights' : page === 'mine' ? 'mine' : 'build';
   document.querySelectorAll('.tabs a').forEach(t => {
     if (t.dataset.tab === tab) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
   });
@@ -954,11 +1025,13 @@ function route() {
   else if (page === 'before') renderBefore(view, M);
   else if (page === 'flow') renderFlow(view, M, a);
   else if (page === 'year') renderYear(view, M, a);
+  else if (page === 'mine') openMine(a);
   else renderBuilder();
   const titles = {
     song: M.bySlug.get(a)?.name, night: (M.byDate.get(a) || M.showsByDate.get(a)) && dateText(a), year: allYears(M).includes(+a) && a,
-    before: 'Before the album', flow: 'What leads where',
+    before: 'Before the album', flow: 'What leads where', mine: 'My shows',
   };
+  markMine();
   document.title = titles[page] ? `${titles[page]} · Night After Night` : 'Night After Night';
 }
 
@@ -966,7 +1039,7 @@ function route() {
 // in the Nights search, with the page's place in the history, and coming back to it puts them back.
 document.addEventListener('click', e => {
   if (!e.target.closest?.('a[href^="#"]')) return;
-  try { history.replaceState({ y: Math.round(scrollY), nq: document.getElementById('nq')?.value || '' }, ''); } catch { /* not kept */ }
+  try { history.replaceState({ y: Math.round(scrollY), nq: (document.getElementById('nq') || document.getElementById('mq'))?.value || '' }, ''); } catch { /* not kept */ }
 }, true);
 
 let lastPage = null;
@@ -976,7 +1049,7 @@ addEventListener('hashchange', () => {
   const left = history.state; // read before the page is drawn, which can rewrite the address
   route();
   if (Number.isFinite(left?.y)) {
-    const nq = document.getElementById('nq');
+    const nq = document.getElementById('nq') || document.getElementById('mq');
     if (nq && left.nq) { nq.value = left.nq; nq.dispatchEvent(new Event('input')); }
     scrollTo({ top: left.y });
   } else {

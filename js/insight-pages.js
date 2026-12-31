@@ -100,7 +100,7 @@ export function renderFlow(view, M, slug) {
     ${songsNav('flow')}
     <header class="page-head">
       <h2>What leads where</h2>
-      <p class="page-lede">What the band played right before and right after each song, at the ${plural(F.nights, 'show')} the DMB Almanac has a setlist for. Tap a song to follow the thread through a night.</p>
+      <p class="page-lede">What the band played right before and right after each song, at the ${plural(F.nights, 'show')} there’s a setlist for. Tap a song to follow the thread through a night.</p>
     </header>
     <div class="flow-pick">
       <label for="flow-song">Follow</label>
@@ -301,7 +301,7 @@ export function renderYear(view, M, year) {
     </div>` : ''}
     ${Y.shows.length ? `<section class="year-nights"><h3 class="section-title">Every show (${Y.shows.length})</h3>
       <ul class="night-list">${Y.shows.map(sh => showRow(sh)).join('')}</ul>
-      <p class="muted small">Dates, places and setlists from the DMB Almanac. A release’s name is under the nights with one.</p></section>` : ''}
+      <p class="muted small">Dates, places and setlists from the DMB Almanac${Y.shows.some(s => s.fromSite) ? ', and the newest from the band’s site' : ''}. A release’s name is under the nights with one.</p></section>` : ''}
     ${others.length ? `<section class="year-nights"><h3 class="section-title">Outside the band’s tours (${others.length})</h3>
       <p class="muted small" style="margin:0 0 8px">Shows the DMB Almanac files outside the band’s tours: ${OUTSIDE}.</p>
       <ul class="night-list">${others.map(sh => showRow(sh)).join('')}</ul></section>` : ''}

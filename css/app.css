@@ -448,6 +448,56 @@ select { padding-right: 28px; }
 .likely li { counter-increment: likely; padding: 4px 0; break-inside: avoid; }
 .likely li::before { content: counter(likely); display: inline-block; width: 24px; color: var(--faint); font-variant-numeric: tabular-nums; font-size: 13px; }
 
+/* My shows, and the "I was there" button */
+.there { display: inline-flex; align-items: center; gap: 6px; }
+.there .tick { width: 14px; height: 14px; flex: none; opacity: .35; }
+.there[aria-pressed="true"] .tick { opacity: 1; }
+.there-line { margin: 14px 0 0; }
+.also-day .there-line { margin: 10px 0 0; }
+.was-there { color: var(--accent); font-weight: 800; }
+.facts .yours { font-weight: 550; }
+.mine-page .page-lede { max-width: 38em; }
+.finder { margin: 20px 0 0; max-width: 640px; }
+.finder label { display: block; margin: 0 0 6px; }
+.finder input { width: 100%; font-size: 17px; padding: 10px 12px; }
+.finder p { margin: 6px 0 0; }
+#found .mine-list { margin-top: 8px; max-height: 46vh; overflow: auto; }
+.mine-list { list-style: none; margin: 0; padding: 0; }
+.mine-list li { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
+.mine-list a { flex: 1; min-width: 0; display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 0 12px; align-items: baseline; padding: 9px 2px; text-decoration: none; }
+.mine-list a:hover .v { color: var(--accent); }
+.mine-list .dd { font-weight: 700; font-variant-numeric: tabular-nums; }
+.mine-list .v { font-weight: 600; overflow-wrap: anywhere; }
+.mine-list .v small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
+.mine-list .there { flex: none; font-size: 13.5px; padding: 6px 10px; }
+.mine-shows { margin: 26px 0 0; max-width: 640px; }
+@media (min-width: 900px) {
+  .mine-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 36px; align-items: start; }
+  .mine-top .mine-shows { margin-top: 18px; }
+}
+.mine-page .headline { margin: 24px 0 0; font-size: 21px; }
+.mine-actions { margin: 26px 0 0; }
+.mine-actions .small { flex: 1 1 260px; }
+.chasing { margin: 18px 0 0; padding: 16px 18px; max-width: 640px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-2); }
+.chasing .section-title { margin: 0 0 4px; }
+.chasing h4 { margin: 0; font-weight: 800; font-stretch: 75%; font-size: clamp(32px, 8vw, 46px); line-height: 1; text-transform: uppercase; text-wrap: balance; }
+.chasing h4 a { text-decoration: none; }
+.chasing h4 a:hover { text-decoration: underline; }
+.chasing p { margin: 8px 0 0; }
+.chasing .so-close { font-weight: 650; }
+.near { list-style: none; margin: 4px 0 0; padding: 0; }
+.near li { padding: 5px 0; border-top: 1px solid var(--line); }
+.near a { font-weight: 650; text-decoration: none; }
+.near a:hover { text-decoration: underline; }
+.near small { display: block; color: var(--muted); font-size: 13px; }
+.tally { list-style: none; margin: 0; padding: 0; }
+.tally li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; padding: 6px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+.tally li > a { font-weight: 650; text-decoration: none; overflow-wrap: anywhere; }
+.tally li > a:hover { color: var(--accent); }
+.tally li > span { font-variant-numeric: tabular-nums; font-size: 14px; }
+.tally small { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
+.bars.albums li { grid-template-columns: minmax(0, 1fr) auto; }
+
 /* The years */
 .years-chart { margin: 0 0 22px; }
 .years-chart figcaption p { margin: 0 0 8px; max-width: 44em; }
@@ -551,7 +601,12 @@ select { padding-right: 28px; }
   .spark { width: 76px; }
   .night-list { grid-template-columns: minmax(0, 1fr); }
   .vlist button { grid-template-columns: 84px minmax(0, 1fr) 50px; }
-  .tabs a { padding: 7px 11px; font-size: 14.5px; }
+  .tabs { gap: 2px; }
+  .tabs a { padding: 7px 9px; font-size: 14.5px; white-space: nowrap; }
+  .mine-list a { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 359px) {
+  .tabs a { padding: 7px 6px; font-size: 14px; }
 }
 @media print {
   .tabs, .order, .actions, .saved, .jd-foot, .top .lede, .top .count { display: none; }

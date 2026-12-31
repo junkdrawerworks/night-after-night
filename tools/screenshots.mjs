@@ -99,6 +99,19 @@ async function save(page, path, clip) {
   await page.context().close();
 }
 
+{
+  // My shows, for someone who was at these.
+  const page = await open({ width: 390, height: 844 }, 2, '#/mine/19981208,20000712,20050909,20100710,20120902,20160709,20180901,20230722');
+  await page.click('#add-linked');
+  await page.waitForSelector('#mine-numbers .headline');
+  await page.evaluate(() => { document.getElementById('toast').hidden = true; });
+  const top = await page.$eval('#mine-numbers', el => el.getBoundingClientRect().top + scrollY - 70);
+  await page.evaluate(y => scrollTo(0, y), top);
+  await page.waitForTimeout(200);
+  await save(page, 'docs/phone-mine.png');
+  await page.context().close();
+}
+
 // Link preview, 1200 x 630: the name and one line on the left, a setlist the app wrote on the right.
 {
   const app = await open({ width: 1100, height: 1400 }, 2, '#/', 'light');
